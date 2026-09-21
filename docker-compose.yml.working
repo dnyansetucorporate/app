@@ -1,0 +1,87 @@
+services:
+
+  postgres:
+
+    image: postgres:16-alpine
+
+    restart: unless-stopped
+
+    environment:
+
+      POSTGRES_DB: test
+
+      POSTGRES_USER: postgres
+
+      POSTGRES_PASSWORD: Test@123
+
+    volumes:
+
+      - postgres_data:/var/lib/postgresql/data
+
+    ports:
+
+      - "5432:5432"
+
+
+
+  backend:
+
+    build:
+
+      context: ./backend
+
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+
+      NODE_ENV: production
+
+      PORT: 5000
+
+      DATABASE_URL: postgresql://postgres:Test%40123@postgres:5432/test
+
+      CORS_ORIGIN: https://dnyansetuinstitute.com
+
+    volumes:
+
+      - uploads:/app/uploads
+
+    ports:
+
+      - "5000:5000"
+
+
+
+  frontend:
+
+    build:
+
+      context: ./frontend
+
+      dockerfile: Dockerfile
+
+      args:
+
+        VITE_API_URL: /api
+
+    restart: unless-stopped
+
+    ports:
+
+      - "80:80"
+
+      - "443:443"
+
+    volumes:
+
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+
+
+
+volumes:
+
+  postgres_data:
+
+  uploads:
