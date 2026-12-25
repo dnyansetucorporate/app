@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Eye, Edit2, Printer } from 'lucide-react';
+import { Search, Eye, Edit2, Printer, Download } from 'lucide-react';
 import { cn } from '@/utils/helpers';
 import { usePageHeader } from '@/contexts/PageHeaderContext';
 import { useNavigate } from 'react-router-dom';
@@ -18,6 +18,7 @@ const Students: React.FC = () => {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [studentMeta, setStudentMeta] = useState<any>(null);
+  const [exporting, setExporting] = useState(false);
   const PAGE_SIZE = 10;
   const { setPageHeader } = usePageHeader();
   const navigate = useNavigate();
@@ -45,6 +46,17 @@ const Students: React.FC = () => {
     }
   };
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await studentService.exportExcel({ search: search || undefined });
+    } catch {
+      toast.error('Failed to export students');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const openStudent = async (id: string | number) => {
     try {
       const res: any = await studentService.getById(String(id));
@@ -60,7 +72,7 @@ const Students: React.FC = () => {
     const enrollment = student.enrollments?.[0];
     const courseFee = Number(enrollment?.courseFee || 0);
     openPrintInvoice({
-      invoiceNo: getInvoiceNumber(payment.id),
+      invoiceNo: payment.invoiceNo || getInvoiceNumber(payment.id),
       invoiceDate: new Date().toISOString(),
       studentName: `${student.firstName || ''} ${student.middleName ? student.middleName + ' ' : ''}${student.lastName || ''}`.trim(),
       phone: student.phone || 'N/A',
@@ -100,15 +112,25 @@ const Students: React.FC = () => {
           <h4 className="text-[18px] font-bold text-[#1A2332]">
             Students list ({studentMeta?.total ?? students.length} Students)
           </h4>
-          <div className="flex items-center gap-2 w-full max-w-xs px-3 py-2 bg-white border border-[#E2E8F0] rounded-[8px]">
-            <Search size={16} className="text-[#64748B]" />
-            <input
-              type="text"
-              placeholder="Search by name, ID, course"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="bg-transparent border-none focus:outline-none text-[14px] w-full text-[#1A2332] placeholder:text-[#64748B]"
-            />
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-72 px-3 py-2 bg-white border border-[#E2E8F0] rounded-[8px]">
+              <Search size={16} className="text-[#64748B]" />
+              <input
+                type="text"
+                placeholder="Search by name, ID, course"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                className="bg-transparent border-none focus:outline-none text-[14px] w-full text-[#1A2332] placeholder:text-[#64748B]"
+              />
+            </div>
+            <button
+              onClick={handleExport}
+              disabled={exporting}
+              className="flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[#0A3D4D] text-white text-[14px] font-medium whitespace-nowrap hover:opacity-90 disabled:opacity-50 transition"
+            >
+              <Download size={16} />
+              {exporting ? 'Exporting…' : 'Export to Excel'}
+            </button>
           </div>
         </div>
 

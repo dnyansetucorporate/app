@@ -30,6 +30,7 @@ const ExamResults = React.lazy(() => import('@/pages/branch-admin/ExamResults'))
 const PaymentList = React.lazy(() => import('@/pages/branch-admin/PaymentList'));
 const PaymentForm = React.lazy(() => import('@/pages/branch-admin/PaymentForm'));
 const PaymentDetail = React.lazy(() => import('@/pages/branch-admin/PaymentDetail'));
+const PendingFees = React.lazy(() => import('@/pages/branch-admin/PendingFees'));
 const EnrollmentList = React.lazy(() => import('@/pages/branch-admin/EnrollmentList'));
 const EnrollmentForm = React.lazy(() => import('@/pages/branch-admin/EnrollmentForm'));
 const ScheduleList = React.lazy(() => import('@/pages/branch-admin/ScheduleList'));
@@ -90,6 +91,7 @@ const AppRoutes: React.FC = () => {
         <Route path="payments/create" element={<PaymentForm />} />
         <Route path="payments/edit/:id" element={<PaymentForm />} />
         <Route path="payments/detail/:id" element={<PaymentDetail />} />
+        <Route path="pending-fees" element={<PendingFees />} />
         <Route path="enrollments" element={<EnrollmentList />} />
         <Route path="enrollments/create" element={<EnrollmentForm />} />
         <Route path="schedules" element={<ScheduleList />} />

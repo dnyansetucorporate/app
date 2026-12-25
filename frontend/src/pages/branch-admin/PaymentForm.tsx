@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
@@ -28,6 +28,7 @@ interface Enrollment {
 export const PaymentForm: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(!!id);
   const [submitting, setSubmitting] = useState(false);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -37,7 +38,7 @@ export const PaymentForm: React.FC = () => {
 
   const formik = useFormik({
     initialValues: {
-      enrollmentId: '',
+      enrollmentId: searchParams.get('enrollmentId') || '',
       feeTaken: '',
       nextInstallmentDate: '',
     },

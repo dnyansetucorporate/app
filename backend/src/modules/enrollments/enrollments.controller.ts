@@ -8,6 +8,7 @@ import {
   updateEnrollment,
   deleteEnrollment,
   getStudentCourseEnrollments,
+  changeEnrollmentCourse,
 } from './enrollments.service.js';
 import type { AuthRequest } from '../../middleware/auth.middleware.js';
 
@@ -51,4 +52,10 @@ export const remove = asyncHandler(async (req: AuthRequest, res: Response): Prom
 export const getStudentEnrollments = asyncHandler(async (req: AuthRequest, res: Response): Promise<void> => {
   const enrollments = await getStudentCourseEnrollments(req.params.studentId as string);
   sendSuccess(res, enrollments, 'Student enrollments fetched');
+});
+
+// PATCH /api/enrollments/:id/course  (SUPER_ADMIN only)
+export const changeCourse = asyncHandler(async (req: AuthRequest, res: Response): Promise<void> => {
+  const enrollment = await changeEnrollmentCourse(req.params.id as string, req.body);
+  sendSuccess(res, enrollment, 'Course updated');
 });

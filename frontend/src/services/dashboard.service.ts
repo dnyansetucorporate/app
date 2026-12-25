@@ -13,6 +13,10 @@ export const dashboardService = {
     return api.get('/dashboard/recent-students', { params });
   },
 
+  getCollection: async (params?: any) => {
+    return api.get('/dashboard/collection', { params });
+  },
+
   getEnrollment: async (params?: any) => {
     return api.get('/dashboard/enrollment', { params });
   }

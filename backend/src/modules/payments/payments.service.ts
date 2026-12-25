@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { getPaginationParams, buildPaginationMeta } from '../../utils/response.js';
+import { generateInvoiceNo } from '../../utils/invoiceNumber.js';
 import type { CreatePaymentDto, UpdatePaymentDto, PaymentQuery } from './payments.schema.js';
 
 export const listPayments = async (query: Record<string, unknown>, scopedBranchId?: string) => {
@@ -133,25 +134,41 @@ export const createPayment = async (data: CreatePaymentDto) => {
     paymentStatus = 'PARTIAL_PAID';
   }
 
-  const payment = await prisma.payment.create({
-    data: {
-      enrollmentId: data.enrollmentId,
-      feeTaken: new Prisma.Decimal(data.feeTaken),
-      courseFee: enrollment.courseFee,
-      paymentStatus,
-      paidAt: paymentStatus === 'FULL_PAID' ? new Date() : null,
-      nextInstallmentDate: data.nextInstallmentDate ? new Date(data.nextInstallmentDate) : null,
-    },
-    include: {
-      enrollment: {
-        include: {
-          student: { select: { id: true, prn: true, firstName: true, lastName: true } },
-          course: { select: { id: true, name: true } },
-          branch: { select: { id: true, name: true } },
+  const issuedAt = new Date();
+  let payment;
+  // Retry to resolve rare invoiceNo collisions guarded by the unique constraint
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const invoiceNo = await generateInvoiceNo(enrollment.branchId, issuedAt);
+      payment = await prisma.payment.create({
+        data: {
+          enrollmentId: data.enrollmentId,
+          invoiceNo,
+          feeTaken: new Prisma.Decimal(data.feeTaken),
+          courseFee: enrollment.courseFee,
+          paymentStatus,
+          paidAt: paymentStatus === 'FULL_PAID' ? new Date() : null,
+          nextInstallmentDate: data.nextInstallmentDate ? new Date(data.nextInstallmentDate) : null,
         },
-      },
-    },
-  });
+        include: {
+          enrollment: {
+            include: {
+              student: { select: { id: true, prn: true, firstName: true, lastName: true } },
+              course: { select: { id: true, name: true } },
+              branch: { select: { id: true, name: true } },
+            },
+          },
+        },
+      });
+      break;
+    } catch (err: any) {
+      if (err?.code === 'P2002' && attempt < 4) continue;
+      throw err;
+    }
+  }
+  if (!payment) {
+    throw Object.assign(new Error('Failed to create payment'), { status: 500 });
+  }
 
   // Update enrollment status if full paid
   if (paymentStatus === 'FULL_PAID') {
@@ -320,5 +337,114 @@ export const getStudentPayments = async (studentId: string) => {
             ? 'FULL_PAID'
             : 'PARTIAL_PAID',
     },
+  };
+};
+
+// ── Pending fees ───────────────────────────────────────────────
+
+export interface PendingFeeRow {
+  enrollmentId: string;
+  studentId: string;
+  prn: string;
+  studentName: string;
+  phone: string;
+  email: string | null;
+  courseId: string;
+  courseName: string;
+  branchName: string;
+  courseFee: number;
+  totalPaid: number;
+  balance: number;
+  installments: number;
+  lastPaymentDate: Date | null;
+  nextInstallmentDate: Date | null;
+  enrolledAt: Date;
+}
+
+/**
+ * Returns every enrollment whose total paid amount is less than its course fee.
+ * Computed from actual payment rows rather than the stored enrollment status.
+ */
+export const getPendingFeeRows = async (
+  query: Record<string, unknown>,
+  scopedBranchId?: string,
+): Promise<PendingFeeRow[]> => {
+  const search = typeof query.search === 'string' ? query.search.trim() : '';
+  const courseId = typeof query.courseId === 'string' && query.courseId ? query.courseId : undefined;
+  const branchId = scopedBranchId ?? (typeof query.branchId === 'string' && query.branchId ? query.branchId : undefined);
+
+  const where: Prisma.EnrollmentWhereInput = {
+    student: { isActive: true },
+    ...(branchId ? { branchId } : {}),
+    ...(courseId ? { courseId } : {}),
+  };
+
+  if (search) {
+    const terms = search.split(/\s+/).filter(Boolean);
+    where.AND = terms.map((term) => ({
+      OR: [
+        { student: { firstName: { contains: term, mode: 'insensitive' } } },
+        { student: { lastName: { contains: term, mode: 'insensitive' } } },
+        { student: { prn: { contains: term, mode: 'insensitive' } } },
+        { student: { phone: { contains: term } } },
+        { course: { name: { contains: term, mode: 'insensitive' } } },
+      ],
+    }));
+  }
+
+  const enrollments = await prisma.enrollment.findMany({
+    where,
+    include: {
+      student: { select: { id: true, prn: true, firstName: true, middleName: true, lastName: true, phone: true, email: true } },
+      course: { select: { id: true, name: true } },
+      branch: { select: { name: true } },
+      payments: {
+        select: { feeTaken: true, createdAt: true, nextInstallmentDate: true },
+        orderBy: { createdAt: 'desc' },
+      },
+    },
+  });
+
+  const rows: PendingFeeRow[] = [];
+  for (const e of enrollments) {
+    const courseFee = Number(e.courseFee);
+    const totalPaid = e.payments.reduce((sum, p) => sum + Number(p.feeTaken), 0);
+    const balance = Math.round((courseFee - totalPaid) * 100) / 100;
+    if (balance <= 0) continue;
+
+    const s = e.student;
+    rows.push({
+      enrollmentId: e.id,
+      studentId: s.id,
+      prn: s.prn,
+      studentName: [s.firstName, s.middleName, s.lastName].filter(Boolean).join(' '),
+      phone: s.phone,
+      email: s.email,
+      courseId: e.course.id,
+      courseName: e.course.name,
+      branchName: e.branch.name,
+      courseFee,
+      totalPaid,
+      balance,
+      installments: e.payments.length,
+      lastPaymentDate: e.payments[0]?.createdAt ?? null,
+      nextInstallmentDate: e.payments.find((p) => p.nextInstallmentDate)?.nextInstallmentDate ?? null,
+      enrolledAt: e.enrolledAt,
+    });
+  }
+
+  rows.sort((a, b) => b.balance - a.balance);
+  return rows;
+};
+
+export const listPendingFees = async (query: Record<string, unknown>, scopedBranchId?: string) => {
+  const { page, limit, skip } = getPaginationParams(query);
+  const rows = await getPendingFeeRows(query, scopedBranchId);
+  const totalDue = rows.reduce((sum, r) => sum + r.balance, 0);
+
+  return {
+    rows: rows.slice(skip, skip + limit),
+    summary: { students: rows.length, totalDue: Math.round(totalDue * 100) / 100 },
+    meta: buildPaginationMeta(rows.length, page, limit),
   };
 };

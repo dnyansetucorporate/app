@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { sendSuccess, getPaginationParams, buildPaginationMeta } from '../../utils/response.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
-import { getStats, getPerformanceData, getEnrollmentData, getRecentStudents } from './dashboard.service.js';
+import { getStats, getPerformanceData, getEnrollmentData, getRecentStudents, getCollectionData } from './dashboard.service.js';
 import type { AuthRequest } from '../../middleware/auth.middleware.js';
 
 // GET /api/dashboard/stats
@@ -17,6 +17,14 @@ export const performance = asyncHandler(async (req: AuthRequest, res: Response):
   const { branchId, from, to } = req.query as { branchId?: string; from?: string; to?: string };
   const scopedBranchId = req.user?.role === 'BRANCH_ADMIN' ? req.user.branchId : branchId;
   const data = await getPerformanceData(scopedBranchId, from, to);
+  sendSuccess(res, data);
+});
+
+// GET /api/dashboard/collection
+export const collection = asyncHandler(async (req: AuthRequest, res: Response): Promise<void> => {
+  const { branchId, from, to } = req.query as { branchId?: string; from?: string; to?: string };
+  const scopedBranchId = req.user?.role === 'BRANCH_ADMIN' ? req.user.branchId : branchId;
+  const data = await getCollectionData(scopedBranchId, from, to);
   sendSuccess(res, data);
 });
 

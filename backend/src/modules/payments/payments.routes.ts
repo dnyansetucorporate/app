@@ -9,6 +9,8 @@ import {
   update,
   remove,
   getStudentPaymentsSummary,
+  pendingFees,
+  exportPendingFees,
 } from './payments.controller.js';
 import { createPaymentSchema, updatePaymentSchema } from './payments.schema.js';
 
@@ -19,6 +21,10 @@ router.use(authenticate);
 
 // List payments (SUPER_ADMIN, BRANCH_ADMIN)
 router.get('/', requireRole('SUPER_ADMIN', 'BRANCH_ADMIN'), list);
+
+// Pending fees list + Excel export (must be registered before '/:id')
+router.get('/pending-fees', requireRole('SUPER_ADMIN', 'BRANCH_ADMIN'), pendingFees);
+router.get('/pending-fees/export', requireRole('SUPER_ADMIN', 'BRANCH_ADMIN'), exportPendingFees);
 
 // Get specific payment (SUPER_ADMIN, BRANCH_ADMIN)
 router.get('/:id', requireRole('SUPER_ADMIN', 'BRANCH_ADMIN'), get);

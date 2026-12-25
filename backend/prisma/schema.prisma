@@ -297,6 +297,7 @@ model Enrollment {
 model Payment {
   id                    String        @id @default(cuid())
   enrollmentId          String
+  invoiceNo             String?       @unique // e.g. INV/10254/2026/0001
   feeTaken              Decimal       @db.Decimal(10, 2) // Amount paid in this installment
   courseFee             Decimal       @db.Decimal(10, 2) // Total course fee for reference
   paymentStatus         PaymentStatus @default(PENDING)

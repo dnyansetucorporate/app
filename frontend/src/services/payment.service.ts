@@ -1,4 +1,5 @@
 import api from './api';
+import { downloadFile, todayStamp } from '@/utils/download';
 
 export const paymentService = {
   list: async (params?: any) => {
@@ -23,6 +24,14 @@ export const paymentService = {
 
   getStudentPayments: async (studentId: string) => {
     return api.get(`/payments/student/${studentId}/summary`);
+  },
+
+  listPendingFees: async (params?: any) => {
+    return api.get('/payments/pending-fees', { params });
+  },
+
+  exportPendingFees: async (params?: any) => {
+    return downloadFile('/payments/pending-fees/export', `pending-fees-${todayStamp()}.xlsx`, params);
   },
 
   getStudentPaymentSummary: async (studentId: string) => {

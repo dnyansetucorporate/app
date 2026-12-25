@@ -1,4 +1,5 @@
 import api from './api';
+import { downloadFile, todayStamp } from '@/utils/download';
 
 export const studentService = {
   getAvailableExams: async () => {
@@ -23,6 +24,10 @@ export const studentService = {
   
   list: async (params?: any) => {
     return api.get('/students', { params });
+  },
+
+  exportExcel: async (params?: any) => {
+    return downloadFile('/students/export', `students-${todayStamp()}.xlsx`, params);
   },
 
   getById: async (id: string) => {

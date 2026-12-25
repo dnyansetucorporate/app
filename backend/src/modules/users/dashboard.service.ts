@@ -178,3 +178,48 @@ export const getRecentStudents = async (
 
   return { students, total };
 };
+
+// ── Day-wise fee collection ────────────────────────────────────
+
+// Days are bucketed in India time (UTC+05:30) so a payment taken at 1 AM IST
+// lands on the right day regardless of the server's timezone.
+const IST_OFFSET_MS = 330 * 60 * 1000;
+const istDayKey = (d: Date) => new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+const isYmd = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+export const getCollectionData = async (branchId?: string, from?: string, to?: string) => {
+  const todayKey = istDayKey(new Date());
+  const toKey = isYmd(to) ? to! : todayKey;
+  const fromKey = isYmd(from)
+    ? from!
+    : istDayKey(new Date(new Date(`${toKey}T00:00:00+05:30`).getTime() - 29 * 86_400_000));
+
+  const start = new Date(`${fromKey}T00:00:00+05:30`);
+  const end = new Date(`${toKey}T23:59:59.999+05:30`);
+
+  const payments = await prisma.payment.findMany({
+    where: {
+      createdAt: { gte: start, lte: end },
+      ...(branchId ? { enrollment: { branchId } } : {}),
+    },
+    select: { feeTaken: true, createdAt: true },
+  });
+
+  const byDay = new Map<string, { amount: number; count: number }>();
+  for (const p of payments) {
+    const key = istDayKey(p.createdAt);
+    const bucket = byDay.get(key) ?? { amount: 0, count: 0 };
+    bucket.amount += Number(p.feeTaken);
+    bucket.count += 1;
+    byDay.set(key, bucket);
+  }
+
+  // One entry per day in the range, zero-filled, so the line shows quiet days.
+  const result: { date: string; amount: number; count: number }[] = [];
+  for (let t = start.getTime(); t <= end.getTime(); t += 86_400_000) {
+    const key = istDayKey(new Date(t));
+    const bucket = byDay.get(key);
+    result.push({ date: key, amount: Math.round((bucket?.amount ?? 0) * 100) / 100, count: bucket?.count ?? 0 });
+  }
+  return result;
+};

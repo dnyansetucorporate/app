@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import path from 'path';
 import rateLimit from 'express-rate-limit';
-import { list, get, create, update, remove, listEnrollments, enroll, validatePassword } from './students.controller.js';
+import { list, get, create, update, remove, listEnrollments, enroll, validatePassword, exportStudents } from './students.controller.js';
 import { authenticate } from '../../middleware/auth.middleware.js';
 import { requireRole, scopeBranch, scopeSelf } from '../../middleware/role.middleware.js';
 import { validate } from '../../middleware/validate.middleware.js';
@@ -34,6 +34,13 @@ router.get('/',
   scopeBranch,
   validate(studentQuerySchema, 'query'),
   list
+);
+
+// Excel export — admins only (registered before '/:id')
+router.get('/export',
+  requireRole('SUPER_ADMIN', 'BRANCH_ADMIN'),
+  scopeBranch,
+  exportStudents
 );
 
 // Detail — own data for STUDENT, any for admins

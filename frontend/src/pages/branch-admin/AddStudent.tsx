@@ -5,6 +5,7 @@ import toast from '@/utils/toastWrapper';
 import { buildImageUrl, validateImageFile, createPreviewUrl } from '@/utils/imageUtils';
 import { getInvoiceNumber, buildInstallments, openPrintInvoice } from '@/utils/invoiceUtils';
 import { courseService } from '@/services/course.service';
+import { enrollmentService } from '@/services/enrollment.service';
 import { studentService } from '@/services/student.service';
 import { paymentService } from '@/services/payment.service';
 import { branchService } from '@/services/branch.service';
@@ -19,6 +20,7 @@ const AddStudent: React.FC = () => {
   const { id: editId } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const isEditMode = Boolean(editId);
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
   const [loading, setLoading] = useState(false);
   const [fetchingStudent, setFetchingStudent] = useState(false);
@@ -31,10 +33,12 @@ const AddStudent: React.FC = () => {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [enrollment, setEnrollment] = useState<{
     id: string;
+    courseId: string;
     courseFee: number;
     paymentStatus: string;
     payments: Array<{ id: string; feeTaken: number; paidAt: string | null; createdAt: string; nextInstallmentDate?: string | null }>;
   } | null>(null);
+  const canEditCourse = isEditMode && isSuperAdmin && !!enrollment;
   const [newPaymentAmount, setNewPaymentAmount] = useState('');
   const [newPaymentNextDate, setNewPaymentNextDate] = useState('');
   const [paymentAmountError, setPaymentAmountError] = useState('');
@@ -121,7 +125,7 @@ const AddStudent: React.FC = () => {
         dob: s.dob ? new Date(s.dob).toISOString().split('T')[0] : '',
         courseId: s.enrollments?.[0]?.courseId || s.enrollments?.[0]?.course?.id || '',
         branchId: s.branchId || '',
-        totalFees: s.enrollments?.[0]?.totalFees?.toString() || '',
+        totalFees: s.enrollments?.[0]?.courseFee != null ? String(Number(s.enrollments[0].courseFee)) : '',
         paidFees: s.enrollments?.[0]?.paidFees?.toString() || '',
         nextInstallmentDate: '',
       });
@@ -130,6 +134,7 @@ const AddStudent: React.FC = () => {
       if (enr) {
         setEnrollment({
           id: enr.id,
+          courseId: enr.courseId || enr.course?.id || '',
           courseFee: Number(enr.courseFee),
           paymentStatus: enr.paymentStatus,
           payments: (enr.payments || []).map((p: any) => ({
@@ -203,6 +208,15 @@ const AddStudent: React.FC = () => {
 
     if (!isEditMode && !formData.courseId) errs.courseId = 'Please select a course';
 
+    // Super admin editing an enrolled student may change the course and fee
+    if (canEditCourse && enrollment) {
+      const totalPaid = enrollment.payments.reduce((sum, p) => sum + p.feeTaken, 0);
+      if (!formData.courseId) errs.courseId = 'Please select a course';
+      if (!formData.totalFees) errs.totalFees = 'Course fee is required';
+      else if (isNaN(Number(formData.totalFees)) || Number(formData.totalFees) <= 0) errs.totalFees = 'Enter a valid fee amount';
+      else if (Number(formData.totalFees) < totalPaid) errs.totalFees = `Fee cannot be less than amount already paid (₹${totalPaid.toLocaleString('en-IN')})`;
+    }
+
     if (!isEditMode && formData.courseId) {
       if (!formData.totalFees) errs.totalFees = 'Total course fee is required';
       else if (isNaN(Number(formData.totalFees)) || Number(formData.totalFees) <= 0) errs.totalFees = 'Enter a valid fee amount';
@@ -248,10 +262,10 @@ const AddStudent: React.FC = () => {
     window.open(photoPreview, '_blank', 'noopener,noreferrer');
   };
 
-  const handlePrintReceipt = (payment: { id: string; feeTaken: number; paidAt: string | null; createdAt: string; nextInstallmentDate?: string | null }) => {
+  const handlePrintReceipt = (payment: { id: string; invoiceNo?: string | null; feeTaken: number; paidAt: string | null; createdAt: string; nextInstallmentDate?: string | null }) => {
     const courseFee = Number(enrollment?.courseFee || 0);
     const ok = openPrintInvoice({
-      invoiceNo: getInvoiceNumber(payment.id),
+      invoiceNo: payment.invoiceNo || getInvoiceNumber(payment.id),
       invoiceDate: new Date().toISOString(),
       studentName: `${formData.firstName} ${formData.middleName ? formData.middleName + ' ' : ''}${formData.lastName}`.trim(),
       phone: formData.phone || 'N/A',
@@ -316,10 +330,20 @@ const AddStudent: React.FC = () => {
           await studentService.update(editId, updatePayload);
         }
 
+        // Super admin: apply course / fee change if anything changed
+        let effectiveFee = enrollment?.courseFee ?? 0;
+        if (canEditCourse && enrollment) {
+          const newFee = Number(formData.totalFees);
+          if (formData.courseId !== enrollment.courseId || newFee !== enrollment.courseFee) {
+            await enrollmentService.changeCourse(enrollment.id, { courseId: formData.courseId, courseFee: newFee });
+          }
+          effectiveFee = newFee;
+        }
+
         // Record new payment installment if entered
         if (newPaymentAmount && Number(newPaymentAmount) > 0 && enrollment) {
           const totalPaid = enrollment.payments.reduce((sum, p) => sum + p.feeTaken, 0);
-          const remaining = enrollment.courseFee - totalPaid;
+          const remaining = effectiveFee - totalPaid;
           if (Number(newPaymentAmount) > remaining) {
             setPaymentAmountError(`Cannot exceed remaining balance of ₹${remaining.toLocaleString('en-IN')}`);
             setLoading(false);
@@ -581,7 +605,7 @@ const AddStudent: React.FC = () => {
                 value={formData.courseId}
                 onChange={handleInputChange}
                 onBlur={handleBlur}
-                disabled={isEditMode}
+                disabled={isEditMode && !canEditCourse}
                 className={`w-full h-11 px-4 bg-white border rounded-md text-[14px] text-[#1A2332] outline-none appearance-none cursor-pointer focus:border-[#4DB8CA] disabled:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:text-[#64748B] ${touched.courseId && errors.courseId ? 'border-[#C8102E]' : 'border-[#E2E8F0]'}`}
               >
                 <option value="">Select Course</option>
@@ -592,11 +616,14 @@ const AddStudent: React.FC = () => {
               </div>
             </div>
             {touched.courseId && errors.courseId && <p className="text-[12px] text-[#C8102E]">{errors.courseId}</p>}
-            {isEditMode && (
+            {isEditMode && !canEditCourse && (
               <p className="text-[11px] text-[#94A3B8]">Course cannot be changed after enrollment.</p>
             )}
+            {canEditCourse && (
+              <p className="text-[11px] text-[#94A3B8]">Super admin: changing the course keeps all payments already recorded.</p>
+            )}
           </div>
-          {!isEditMode && (
+          {(!isEditMode || canEditCourse) && (
             <div className="flex flex-col gap-2">
               <label className="text-[14px] font-semibold text-[#1A2332]">Full Course Fees <span className="text-[#C8102E]">*</span></label>
               <input name="totalFees" value={formData.totalFees} onChange={handleInputChange} onBlur={handleBlur} type="number" min="0" placeholder="Enter full course fees" className={`w-full h-11 px-4 bg-white border rounded-md text-[14px] text-[#1A2332] outline-none focus:border-[#4DB8CA] ${touched.totalFees && errors.totalFees ? 'border-[#C8102E]' : 'border-[#E2E8F0]'}`} />

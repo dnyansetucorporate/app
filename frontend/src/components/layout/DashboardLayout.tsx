@@ -18,6 +18,7 @@ import {
   LogOut,
   Settings,
   Wallet,
+  IndianRupee,
 } from 'lucide-react';
 import { DayPicker } from 'react-day-picker';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -53,6 +54,7 @@ const getNavItems = (role: UserRole): NavItem[] => {
       { to: '/branch-admin/dashboard', icon: LayoutDashboard, label: 'Branch Dashboard', matchSegment: 'dashboard' },
       { to: '/branch-admin/students', icon: Users, label: 'All Students', matchSegment: 'students' },
       { to: '/branch-admin/add-student', icon: UserPlus, label: 'Add New Students', matchSegment: 'add-student' },
+      { to: '/branch-admin/pending-fees', icon: IndianRupee, label: 'Pending Fees', matchSegment: 'pending-fees' },
       { to: '/branch-admin/enquiries', icon: Inbox, label: 'Enquiry', matchSegment: 'enquiries' },
       { to: '/branch-admin/schedule-exam', icon: Calendar, label: 'Schedule Exams', matchSegment: 'schedule-exam' },
       { to: '/branch-admin/exam-results', icon: ClipboardList, label: 'Exam Results', matchSegment: 'exam-results' },
