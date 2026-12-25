@@ -1,3 +1,4 @@
+
 services:
 
   postgres:
@@ -12,15 +13,11 @@ services:
 
       POSTGRES_USER: postgres
 
-      POSTGRES_PASSWORD: Test@123
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
     volumes:
 
-      - postgres_data:/var/lib/postgresql/data
-
-    ports:
-
-      - "5432:5432"
+      - postgres_data_clean:/var/lib/postgresql/data
 
 
 
@@ -40,9 +37,10 @@ services:
 
       PORT: 5000
 
-      DATABASE_URL: postgresql://postgres:Test%40123@postgres:5432/test
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/test
 
       CORS_ORIGIN: https://dnyansetuinstitute.com
+      JWT_SECRET: ${JWT_SECRET}
 
     volumes:
 
@@ -50,7 +48,7 @@ services:
 
     ports:
 
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
 
 
 
@@ -82,6 +80,7 @@ services:
 
 volumes:
 
-  postgres_data:
+  postgres_data_clean:
 
   uploads:
+
