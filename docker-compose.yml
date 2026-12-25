@@ -19,7 +19,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5000
-      DATABASE_URL: postgresql://postgres:Test@123    @postgres:5432/test
+      DATABASE_URL: postgresql://postgres:Test%40123@postgres:5432/test
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
     volumes:
       - uploads:/app/uploads
