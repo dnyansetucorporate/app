@@ -17,6 +17,11 @@ export const enrollmentService = {
     return api.patch(`/enrollments/${id}`, data);
   },
 
+  // SUPER_ADMIN only: move an enrollment to another course and/or change its fee
+  changeCourse: async (id: string, data: { courseId: string; courseFee: number }) => {
+    return api.patch(`/enrollments/${id}/course`, data);
+  },
+
   remove: async (id: string) => {
     return api.delete(`/enrollments/${id}`);
   },

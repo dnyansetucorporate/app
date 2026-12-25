@@ -11,6 +11,12 @@ export const performanceQuerySchema = z.object({
   year: z.string().optional(),
 });
 
+export const collectionQuerySchema = z.object({
+  branchId: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+
 export const enrollmentQuerySchema = z.object({
   branchId: z.string().optional(),
 });

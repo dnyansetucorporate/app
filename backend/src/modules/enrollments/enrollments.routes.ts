@@ -9,8 +9,9 @@ import {
   update,
   remove,
   getStudentEnrollments,
+  changeCourse,
 } from './enrollments.controller.js';
-import { createEnrollmentSchema, updateEnrollmentSchema } from './enrollments.schema.js';
+import { createEnrollmentSchema, updateEnrollmentSchema, changeEnrollmentCourseSchema } from './enrollments.schema.js';
 
 const router = Router();
 
@@ -28,6 +29,9 @@ router.post('/', requireRole('SUPER_ADMIN', 'BRANCH_ADMIN'), validate(createEnro
 
 // Update enrollment (SUPER_ADMIN, BRANCH_ADMIN)
 router.patch('/:id', requireRole('SUPER_ADMIN', 'BRANCH_ADMIN'), validate(updateEnrollmentSchema), update);
+
+// Change course / fee of an enrollment (SUPER_ADMIN only)
+router.patch('/:id/course', requireRole('SUPER_ADMIN'), validate(changeEnrollmentCourseSchema), changeCourse);
 
 // Delete enrollment (SUPER_ADMIN, BRANCH_ADMIN)
 router.delete('/:id', requireRole('SUPER_ADMIN', 'BRANCH_ADMIN'), remove);

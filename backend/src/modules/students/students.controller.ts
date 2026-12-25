@@ -5,8 +5,9 @@ import {
   listStudents, getStudentById, createStudent,
   updateStudent, softDeleteStudent,
   getEnrollments, enrollStudentInCourse,
-  validateStudentPassword,
+  validateStudentPassword, listStudentsForExport,
 } from './students.service.js';
+import { sendExcel, fileDateStamp, type ExcelColumn } from '../../utils/excelExport.js';
 import type { AuthRequest } from '../../middleware/auth.middleware.js';
 
 // GET /api/students
@@ -112,4 +113,38 @@ export const validatePassword = asyncHandler(async (req: AuthRequest, res: Respo
       validUntil: result.validUntil,
     }, 'Password validation failed', 401);
   }
+});
+
+// GET /api/students/export
+export const exportStudents = asyncHandler(async (req: AuthRequest, res: Response): Promise<void> => {
+  const scopedBranch = req.user?.role === 'BRANCH_ADMIN' ? req.user.branchId : undefined;
+  const students = await listStudentsForExport(req.query as Record<string, unknown>, scopedBranch);
+
+  type Row = (typeof students)[number];
+  const join = (s: Row, pick: (e: Row['enrollments'][number]) => string | number) =>
+    s.enrollments.map(pick).join(', ');
+  const sum = (s: Row, pick: (e: Row['enrollments'][number]) => number) =>
+    s.enrollments.reduce((acc, e) => acc + pick(e), 0);
+  const paid = (e: Row['enrollments'][number]) => e.payments.reduce((a, p) => a + Number(p.feeTaken), 0);
+
+  const columns: ExcelColumn<Row>[] = [
+    { header: 'Student ID', value: (s) => s.prn, width: 16 },
+    { header: 'First Name', value: (s) => s.firstName, width: 16 },
+    { header: 'Middle Name', value: (s) => s.middleName, width: 16 },
+    { header: 'Last Name', value: (s) => s.lastName, width: 16 },
+    { header: 'Phone', value: (s) => s.phone, width: 14 },
+    { header: 'Email', value: (s) => s.email, width: 28 },
+    { header: 'Gender', value: (s) => s.gender },
+    { header: 'Date of Birth', value: (s) => s.dob, width: 14 },
+    { header: 'Address', value: (s) => s.address, width: 36 },
+    { header: 'Branch', value: (s) => s.branch?.name, width: 20 },
+    { header: 'Course(s)', value: (s) => join(s, (e) => e.course.name), width: 30 },
+    { header: 'Course Fee', value: (s) => sum(s, (e) => Number(e.courseFee)) },
+    { header: 'Paid', value: (s) => sum(s, paid) },
+    { header: 'Balance Due', value: (s) => Math.max(0, sum(s, (e) => Number(e.courseFee) - paid(e))), width: 14 },
+    { header: 'Payment Status', value: (s) => join(s, (e) => e.paymentStatus), width: 16 },
+    { header: 'Registered On', value: (s) => s.createdAt, width: 14 },
+  ];
+
+  sendExcel(res, `students-${fileDateStamp()}.xlsx`, 'Students', columns, students);
 });

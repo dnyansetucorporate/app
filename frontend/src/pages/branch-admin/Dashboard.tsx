@@ -21,6 +21,7 @@ import toast from '@/utils/toastWrapper';
 import { PaymentStatusBadge } from '@/components/ui/PaymentStatusBadge';
 import { StudentDetailDrawer } from '@/components/StudentDetailDrawer';
 import { useSearchDebounce } from '@/hooks/useSearchDebounce';
+import { CollectionChart, type CollectionPoint } from '@/components/dashboard/CollectionChart';
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
@@ -46,6 +47,7 @@ const AdminDashboard: React.FC = () => {
   const [performance, setPerformance] = useState<any[]>([]);
   const [recentStudents, setRecentStudents] = useState<any[]>([]);
   const [enrollmentData, setEnrollmentData] = useState<any[]>([]);
+  const [collection, setCollection] = useState<CollectionPoint[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -83,12 +85,13 @@ const AdminDashboard: React.FC = () => {
       const { prevFrom, prevTo } = computeComparisonDates(sortBy, dateFrom, dateTo);
       const prevParams = { from: prevFrom, to: prevTo };
 
-      const [statsRes, prevStatsRes, perfRes, studentRes, enrollRes]: any = await Promise.all([
+      const [statsRes, prevStatsRes, perfRes, studentRes, enrollRes, collectionRes]: any = await Promise.all([
         dashboardService.getStats(params),
         dashboardService.getStats(prevParams),
         dashboardService.getPerformance(params),
         dashboardService.getRecentStudents({ ...params, page, limit: PAGE_SIZE }),
         dashboardService.getEnrollment(params),
+        dashboardService.getCollection(params),
       ]);
       setStats(statsRes.data);
       setPrevStats(prevStatsRes.data);
@@ -96,6 +99,7 @@ const AdminDashboard: React.FC = () => {
       setRecentStudents(studentRes.data || []);
       setStudentMeta(studentRes.meta || null);
       setEnrollmentData(enrollRes?.data || []);
+      setCollection(collectionRes?.data || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -271,6 +275,9 @@ const AdminDashboard: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* ── Day-wise Fee Collection ── */}
+      <CollectionChart data={collection} />
 
       {/* ── Students List Table ── */}
       <div className="bg-white rounded-[12px] border border-[#E2E8F0] overflow-hidden">

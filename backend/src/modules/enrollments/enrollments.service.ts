@@ -1,6 +1,7 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { getPaginationParams, buildPaginationMeta } from '../../utils/response.js';
-import type { CreateEnrollmentDto, UpdateEnrollmentDto, EnrollmentQuery } from './enrollments.schema.js';
+import type { CreateEnrollmentDto, UpdateEnrollmentDto, EnrollmentQuery, ChangeEnrollmentCourseDto } from './enrollments.schema.js';
 
 export const listEnrollments = async (query: Record<string, unknown>, scopedBranchId?: string) => {
   const { page, limit, skip, take } = getPaginationParams(query);
@@ -127,5 +128,70 @@ export const getStudentCourseEnrollments = async (studentId: string) => {
       branch: { select: { id: true, name: true } },
     },
     orderBy: { enrolledAt: 'desc' },
+  });
+};
+
+/**
+ * Moves an enrollment to another course (and optionally changes its fee).
+ * Payments stay attached to the enrollment; payment status is recalculated
+ * against the new fee.
+ */
+export const changeEnrollmentCourse = async (id: string, data: ChangeEnrollmentCourseDto) => {
+  const enrollment = await prisma.enrollment.findUnique({
+    where: { id },
+    include: { payments: { select: { feeTaken: true } } },
+  });
+  if (!enrollment) throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+
+  const courseChanged = data.courseId !== enrollment.courseId;
+
+  if (courseChanged) {
+    const course = await prisma.course.findUnique({ where: { id: data.courseId } });
+    if (!course || !course.isActive) {
+      throw Object.assign(new Error('Selected course does not exist or is inactive'), { status: 400 });
+    }
+
+    const duplicate = await prisma.enrollment.findUnique({
+      where: { studentId_courseId: { studentId: enrollment.studentId, courseId: data.courseId } },
+    });
+    if (duplicate) {
+      throw Object.assign(new Error('Student is already enrolled in the selected course'), { status: 409 });
+    }
+
+    const certificate = await prisma.certificate.findFirst({
+      where: { studentId: enrollment.studentId, courseId: enrollment.courseId },
+      select: { id: true },
+    });
+    if (certificate) {
+      throw Object.assign(
+        new Error('A certificate already exists for the current course, so it cannot be changed'),
+        { status: 409 },
+      );
+    }
+  }
+
+  const courseFee = data.courseFee !== undefined ? new Prisma.Decimal(data.courseFee) : enrollment.courseFee;
+  const totalPaid = enrollment.payments.reduce((sum, p) => sum.plus(p.feeTaken), new Prisma.Decimal(0));
+  if (totalPaid.greaterThan(courseFee)) {
+    throw Object.assign(
+      new Error(`Course fee cannot be less than the amount already paid (₹${totalPaid.toString()})`),
+      { status: 400 },
+    );
+  }
+
+  const paymentStatus = totalPaid.greaterThanOrEqualTo(courseFee)
+    ? 'FULL_PAID'
+    : totalPaid.greaterThan(0)
+      ? 'PARTIAL_PAID'
+      : 'PENDING';
+
+  return prisma.enrollment.update({
+    where: { id },
+    data: { courseId: data.courseId, courseFee, paymentStatus },
+    include: {
+      student: { select: { id: true, prn: true, firstName: true, lastName: true } },
+      course: { select: { id: true, name: true } },
+      branch: { select: { id: true, name: true } },
+    },
   });
 };

@@ -59,6 +59,24 @@ export const listStudents = async (query: Record<string, unknown>, scopedBranchI
   return { students, meta: buildPaginationMeta(total, page, limit) };
 };
 
+/** All matching students (no pagination) for Excel export. */
+export const listStudentsForExport = async (query: Record<string, unknown>, scopedBranchId?: string) => {
+  const where = buildStudentWhere(query as unknown as StudentQuery, scopedBranchId);
+  return prisma.student.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    include: {
+      branch: { select: { name: true } },
+      enrollments: {
+        include: {
+          course: { select: { name: true } },
+          payments: { select: { feeTaken: true } },
+        },
+      },
+    },
+  });
+};
+
 export const getStudentById = async (id: string) => {
   const student = await prisma.student.findUnique({
     where: { id },

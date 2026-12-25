@@ -30,6 +30,7 @@ interface BranchInfo {
 interface Payment {
   id: string;
   enrollmentId: string;
+  invoiceNo?: string | null;
   feeTaken: number | string;
   courseFee: number | string;
   paymentStatus: 'FULL_PAID' | 'PARTIAL_PAID' | 'PENDING';
@@ -228,7 +229,7 @@ export const PaymentDetail: React.FC = () => {
           <div style={{ padding: '30px 30px 18px 30px' }}>
             {/* Row 1: Invoice No | Date (3-col grid, date in col 2) */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', marginBottom: '22px' }}>
-              <MetaLabel label="Invoice No" value={getInvoiceNumber(payment.id)} />
+              <MetaLabel label="Invoice No" value={payment.invoiceNo || getInvoiceNumber(payment.id)} />
               <MetaLabel label="Date" value={formatInvoiceDate(payment.createdAt)} />
               <span />
             </div>
